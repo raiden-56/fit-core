@@ -1,0 +1,1424 @@
+// FITCORE – multi-tenant gym management SaaS
+// Money is stored in paise (Int) to avoid floating point errors.
+// Tenant isolation: every gym-owned row carries gymId and is always filtered by it.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────────── Enums ─────────────────────────────
+
+enum RoleName {
+  SUPER_ADMIN
+  GYM_ADMIN
+  TRAINER
+  MEMBER
+}
+
+enum UserStatus {
+  ACTIVE
+  BLOCKED
+  PENDING
+}
+
+enum GymStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum BillingCycle {
+  MONTHLY
+  YEARLY
+}
+
+enum GymSubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+  EXPIRED
+}
+
+enum TrainerStatus {
+  INVITED
+  PENDING_APPROVAL
+  ACTIVE
+  INACTIVE
+}
+
+enum MembershipPlanType {
+  MONTHLY
+  QUARTERLY
+  HALF_YEARLY
+  ANNUAL
+  PT_PACKAGE
+  GROUP_CLASS
+  TRIAL
+  CUSTOM
+}
+
+enum MemberSubscriptionStatus {
+  PENDING
+  ACTIVE
+  FROZEN
+  EXPIRED
+  CANCELLED
+}
+
+enum Difficulty {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum Recurrence {
+  NONE
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+enum ScheduleStatus {
+  SCHEDULED
+  CANCELLED
+  COMPLETED
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  REJECTED
+  ATTENDED
+  NO_SHOW
+}
+
+enum CheckInMethod {
+  QR
+  MANUAL
+}
+
+enum WorkoutPlanType {
+  DAILY
+  WEEKLY
+  MONTHLY
+  CUSTOM
+}
+
+enum AssignmentStatus {
+  ACTIVE
+  PAUSED
+  COMPLETED
+}
+
+enum MealType {
+  BREAKFAST
+  LUNCH
+  DINNER
+  SNACK
+}
+
+enum SessionStatus {
+  REQUESTED
+  ACCEPTED
+  REJECTED
+  COMPLETED
+  CANCELLED
+}
+
+enum SessionType {
+  CONSULTATION
+  TRAINING
+}
+
+// SAAS = gym owner pays FITCORE. MEMBERSHIP = member pays their gym. Never mixed.
+enum PaymentKind {
+  SAAS
+  MEMBERSHIP
+}
+
+enum PaymentPurpose {
+  SAAS_SUBSCRIPTION
+  MEMBERSHIP
+  CLASS_BOOKING
+  PERSONAL_TRAINING
+}
+
+enum PaymentStatus {
+  CREATED
+  PAID
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum PaymentProvider {
+  RAZORPAY
+  CASH
+  DEMO
+}
+
+enum RefundStatus {
+  PENDING
+  PROCESSED
+  FAILED
+}
+
+enum DiscountType {
+  PERCENT
+  FLAT
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  TRIAL
+  CONVERTED
+  LOST
+}
+
+enum Channel {
+  IN_APP
+  EMAIL
+  SMS
+  WHATSAPP
+}
+
+enum CampaignStatus {
+  DRAFT
+  SCHEDULED
+  SENT
+}
+
+enum ChallengePeriod {
+  WEEKLY
+  MONTHLY
+}
+
+enum ChallengeMetric {
+  WORKOUTS
+  ATTENDANCE
+  CLASSES
+}
+
+enum EquipmentCondition {
+  NEW
+  GOOD
+  FAIR
+  NEEDS_REPAIR
+  OUT_OF_SERVICE
+}
+
+enum EquipmentStatus {
+  AVAILABLE
+  IN_USE
+  MAINTENANCE
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum PayoutStatus {
+  PENDING
+  PAID
+}
+
+// ───────────────────────── Identity & RBAC ─────────────────────────
+
+model Role {
+  id          String           @id @default(cuid())
+  name        RoleName         @unique
+  description String?
+  permissions RolePermission[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+}
+
+model Permission {
+  id          String           @id @default(cuid())
+  key         String           @unique // e.g. "members:write"
+  description String?
+  roles       RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model User {
+  id            String     @id @default(cuid())
+  email         String     @unique
+  phone         String?
+  passwordHash  String
+  name          String
+  avatarUrl     String?
+  role          RoleName
+  status        UserStatus @default(ACTIVE)
+  // Gym the user belongs to (null for SUPER_ADMIN and for gym owners before their gym exists)
+  gymId         String?
+  gym           Gym?       @relation("GymUsers", fields: [gymId], references: [id])
+  lastLoginAt   DateTime?
+  resetToken    String?    @unique
+  resetTokenExp DateTime?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  deletedAt     DateTime?
+
+  ownedGyms         Gym[]                @relation("GymOwner")
+  trainerProfile    TrainerProfile?
+  memberProfile     MemberProfile?
+  refreshTokens     RefreshToken[]
+  notifications     Notification[]
+  sentMessages      Message[]            @relation("SentMessages")
+  receivedMessages  Message[]            @relation("ReceivedMessages")
+  reviews           Review[]
+  payments          Payment[]
+  auditLogs         AuditLog[]
+  tickets           SupportTicket[]      @relation("TicketCreator")
+  assignedTickets   SupportTicket[]      @relation("TicketAssignee")
+  ticketReplies     TicketReply[]
+  announcements     Announcement[]
+  createdExercises  Exercise[]
+
+  @@index([gymId, role])
+  @@index([role, status])
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+// ───────────────────────────── Gyms ─────────────────────────────
+
+model Gym {
+  id           String    @id @default(cuid())
+  ownerId      String
+  owner        User      @relation("GymOwner", fields: [ownerId], references: [id])
+  name         String
+  slug         String    @unique
+  tagline      String?
+  description  String?
+  logoUrl      String?
+  coverUrl     String?
+  email        String?
+  phone        String?
+  address      String?
+  city         String?
+  state        String?
+  pincode      String?
+  latitude     Float?
+  longitude    Float?
+  openingTime  String?   // "05:30"
+  closingTime  String?   // "22:00"
+  facilities   String[]
+  photos       String[]
+  videos       String[]
+  socialLinks  Json?
+  categories   String[]
+  status       GymStatus @default(DRAFT)
+  rejectionReason String?
+  rating       Float     @default(0)
+  reviewCount  Int       @default(0)
+  gstNumber    String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  users               User[]               @relation("GymUsers")
+  branches            GymBranch[]
+  subscriptions       GymSubscription[]
+  trainers            TrainerProfile[]
+  members             MemberProfile[]
+  membershipPlans     MembershipPlan[]
+  memberSubscriptions MemberSubscription[]
+  classes             Class[]
+  schedules           ClassSchedule[]
+  bookings            ClassBooking[]
+  attendance          Attendance[]
+  exercises           Exercise[]
+  workoutPlans        WorkoutPlan[]
+  nutritionPlans      NutritionPlan[]
+  ptSessions          PersonalTrainingSession[]
+  payments            Payment[]
+  invoices            Invoice[]
+  coupons             Coupon[]
+  reviews             Review[]
+  leads               Lead[]
+  campaigns           Campaign[]
+  challenges          Challenge[]
+  equipment           Equipment[]
+  tickets             SupportTicket[]
+  expenses            Expense[]
+  payouts             TrainerPayout[]
+  announcements       Announcement[]
+  messages            Message[]
+  notifications       Notification[]
+
+  @@index([status])
+  @@index([city])
+}
+
+model GymBranch {
+  id        String    @id @default(cuid())
+  gymId     String
+  gym       Gym       @relation(fields: [gymId], references: [id], onDelete: Cascade)
+  name      String
+  address   String?
+  city      String?
+  phone     String?
+  latitude  Float?
+  longitude Float?
+  isMain    Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  trainers  TrainerProfile[]
+  members   MemberProfile[]
+  classes   Class[]
+  equipment Equipment[]
+
+  @@index([gymId])
+}
+
+// SaaS plans that gyms buy from FITCORE
+model SubscriptionPlan {
+  id           String   @id @default(cuid())
+  code         String   @unique // TRIAL, BASIC, PROFESSIONAL, ENTERPRISE
+  name         String
+  description  String?
+  monthlyPrice Int      // paise
+  yearlyPrice  Int      // paise
+  trialDays    Int      @default(0)
+  maxMembers   Int?     // null = unlimited
+  maxTrainers  Int?
+  maxBranches  Int?
+  features     String[] // feature flags: "ai", "crm", "campaigns", "reports", "equipment"
+  isActive     Boolean  @default(true)
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  subscriptions GymSubscription[]
+}
+
+model GymSubscription {
+  id           String                @id @default(cuid())
+  gymId        String
+  gym          Gym                   @relation(fields: [gymId], references: [id], onDelete: Cascade)
+  planId       String
+  plan         SubscriptionPlan      @relation(fields: [planId], references: [id])
+  billingCycle BillingCycle          @default(MONTHLY)
+  status       GymSubscriptionStatus @default(TRIALING)
+  startDate    DateTime              @default(now())
+  endDate      DateTime
+  autoRenew    Boolean               @default(true)
+  cancelledAt  DateTime?
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+
+  payments Payment[]
+
+  @@index([gymId, status])
+  @@index([endDate])
+}
+
+// ─────────────────────────── People ───────────────────────────
+
+model TrainerSpecialization {
+  id       String           @id @default(cuid())
+  name     String           @unique
+  slug     String           @unique
+  icon     String?
+  trainers TrainerProfile[]
+}
+
+model TrainerProfile {
+  id              String        @id @default(cuid())
+  userId          String        @unique
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  gymId           String
+  gym             Gym           @relation(fields: [gymId], references: [id])
+  branchId        String?
+  branch          GymBranch?    @relation(fields: [branchId], references: [id])
+  headline        String?
+  bio             String?
+  experienceYears Int           @default(0)
+  certifications  String[]
+  languages       String[]
+  sessionFee      Int           @default(0) // paise per PT session
+  monthlySalary   Int           @default(0) // paise
+  commissionPct   Float         @default(0)
+  socialLinks     Json?
+  status          TrainerStatus @default(INVITED)
+  inviteToken     String?       @unique
+  rating          Float         @default(0)
+  reviewCount     Int           @default(0)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  deletedAt       DateTime?
+
+  specializations TrainerSpecialization[]
+  members         MemberProfile[]           @relation("AssignedTrainer")
+  classes         Class[]
+  availability    TrainerAvailability[]
+  leaves          TrainerLeave[]
+  ptSessions      PersonalTrainingSession[]
+  workoutPlans    WorkoutPlan[]
+  nutritionPlans  NutritionPlan[]
+  reviews         Review[]
+  payouts         TrainerPayout[]
+  favoritedBy     FavoriteTrainer[]
+
+  @@index([gymId, status])
+}
+
+model MemberProfile {
+  id               String     @id @default(cuid())
+  userId           String     @unique
+  user             User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  gymId            String
+  gym              Gym        @relation(fields: [gymId], references: [id])
+  branchId         String?
+  branch           GymBranch? @relation(fields: [branchId], references: [id])
+  trainerId        String?
+  trainer          TrainerProfile? @relation("AssignedTrainer", fields: [trainerId], references: [id])
+  dateOfBirth      DateTime?
+  gender           String?
+  heightCm         Float?
+  goal             String?
+  experienceLevel  Difficulty @default(BEGINNER)
+  medicalNotes     String?
+  emergencyContact String?
+  qrCode           String     @unique @default(cuid())
+  points           Int        @default(0)
+  currentStreak    Int        @default(0)
+  longestStreak    Int        @default(0)
+  lastActiveDate   DateTime?
+  joinedAt         DateTime   @default(now())
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+  deletedAt        DateTime?
+
+  subscriptions  MemberSubscription[]
+  bookings       ClassBooking[]
+  waitlists      ClassWaitlist[]
+  attendance     Attendance[]
+  workouts       MemberWorkout[]
+  workoutLogs    WorkoutProgress[]
+  nutritionPlans NutritionPlan[]
+  foodLogs       FoodLog[]
+  measurements   FitnessMeasurement[]
+  photos         ProgressPhoto[]
+  ptSessions     PersonalTrainingSession[]
+  favorites      FavoriteTrainer[]
+  challenges     ChallengeParticipant[]
+  achievements   MemberAchievement[]
+
+  @@index([gymId])
+  @@index([trainerId])
+}
+
+model FavoriteTrainer {
+  memberId  String
+  trainerId String
+  member    MemberProfile  @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  trainer   TrainerProfile @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+  createdAt DateTime       @default(now())
+
+  @@id([memberId, trainerId])
+}
+
+// ─────────────────────────── Memberships ───────────────────────────
+
+model MembershipPlan {
+  id           String             @id @default(cuid())
+  gymId        String
+  gym          Gym                @relation(fields: [gymId], references: [id])
+  name         String
+  type         MembershipPlanType
+  description  String?
+  durationDays Int
+  price        Int                // paise
+  sessionLimit Int?               // null = unlimited
+  features     String[]
+  isPopular    Boolean            @default(false)
+  isActive     Boolean            @default(true)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  deletedAt    DateTime?
+
+  subscriptions MemberSubscription[]
+
+  @@index([gymId, isActive])
+}
+
+model MemberSubscription {
+  id           String                   @id @default(cuid())
+  gymId        String
+  gym          Gym                      @relation(fields: [gymId], references: [id])
+  memberId     String
+  member       MemberProfile            @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  planId       String
+  plan         MembershipPlan           @relation(fields: [planId], references: [id])
+  status       MemberSubscriptionStatus @default(PENDING)
+  startDate    DateTime
+  endDate      DateTime
+  frozenAt     DateTime?
+  frozenDays   Int                      @default(0)
+  sessionsUsed Int                      @default(0)
+  amount       Int                      // paise, after discount
+  couponId     String?
+  coupon       Coupon?                  @relation(fields: [couponId], references: [id])
+  autoRenew    Boolean                  @default(false)
+  reminderSentAt DateTime?
+  cancelledAt  DateTime?
+  createdAt    DateTime                 @default(now())
+  updatedAt    DateTime                 @updatedAt
+
+  payments Payment[]
+
+  @@index([gymId, status])
+  @@index([memberId, status])
+  @@index([endDate])
+}
+
+model Coupon {
+  id           String       @id @default(cuid())
+  gymId        String
+  gym          Gym          @relation(fields: [gymId], references: [id])
+  code         String
+  description  String?
+  discountType DiscountType
+  value        Int          // percent (0-100) or paise
+  maxUses      Int?
+  usedCount    Int          @default(0)
+  validFrom    DateTime     @default(now())
+  validTo      DateTime?
+  isActive     Boolean      @default(true)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  subscriptions MemberSubscription[]
+
+  @@unique([gymId, code])
+}
+
+// ─────────────────────────── Classes ───────────────────────────
+
+model Class {
+  id                 String     @id @default(cuid())
+  gymId              String
+  gym                Gym        @relation(fields: [gymId], references: [id])
+  trainerId          String
+  trainer            TrainerProfile @relation(fields: [trainerId], references: [id])
+  branchId           String?
+  branch             GymBranch? @relation(fields: [branchId], references: [id])
+  name               String
+  category           String
+  description        String?
+  coverUrl           String?
+  videoUrl           String?
+  durationMin        Int
+  difficulty         Difficulty @default(BEGINNER)
+  maxParticipants    Int
+  fee                Int        @default(0) // paise, 0 = included in membership
+  equipment          String[]
+  instructions       String?
+  cancellationPolicy String?
+  cancelCutoffHours  Int        @default(2)
+  location           String?
+  requiresApproval   Boolean    @default(false)
+  recurrence         Recurrence @default(NONE)
+  startTime          String     // "06:00"
+  endTime            String     // "07:00"
+  daysOfWeek         Int[]      // 0=Sun..6=Sat for weekly recurrence
+  rating             Float      @default(0)
+  reviewCount        Int        @default(0)
+  isActive           Boolean    @default(true)
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+  deletedAt          DateTime?
+
+  schedules ClassSchedule[]
+  reviews   Review[]
+
+  @@index([gymId, isActive])
+  @@index([trainerId])
+  @@index([category])
+}
+
+model ClassSchedule {
+  id          String         @id @default(cuid())
+  classId     String
+  class       Class          @relation(fields: [classId], references: [id], onDelete: Cascade)
+  gymId       String
+  gym         Gym            @relation(fields: [gymId], references: [id])
+  startsAt    DateTime
+  endsAt      DateTime
+  capacity    Int
+  bookedCount Int            @default(0)
+  status      ScheduleStatus @default(SCHEDULED)
+  note        String?
+  reminderSentAt DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  bookings   ClassBooking[]
+  waitlist   ClassWaitlist[]
+  attendance Attendance[]
+  announcements Announcement[]
+
+  @@unique([classId, startsAt])
+  @@index([gymId, startsAt])
+}
+
+model ClassBooking {
+  id          String        @id @default(cuid())
+  scheduleId  String
+  schedule    ClassSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  memberId    String
+  member      MemberProfile @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  gymId       String
+  gym         Gym           @relation(fields: [gymId], references: [id])
+  status      BookingStatus @default(CONFIRMED)
+  cancelledAt DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  payments Payment[]
+
+  @@unique([scheduleId, memberId])
+  @@index([gymId, status])
+  @@index([memberId])
+}
+
+model ClassWaitlist {
+  id         String        @id @default(cuid())
+  scheduleId String
+  schedule   ClassSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  memberId   String
+  member     MemberProfile @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  position   Int
+  notifiedAt DateTime?
+  createdAt  DateTime      @default(now())
+
+  @@unique([scheduleId, memberId])
+}
+
+model Attendance {
+  id         String         @id @default(cuid())
+  gymId      String
+  gym        Gym            @relation(fields: [gymId], references: [id])
+  memberId   String
+  member     MemberProfile  @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  scheduleId String?
+  schedule   ClassSchedule? @relation(fields: [scheduleId], references: [id])
+  checkInAt  DateTime       @default(now())
+  checkOutAt DateTime?
+  method     CheckInMethod  @default(QR)
+
+  @@index([gymId, checkInAt])
+  @@index([memberId, checkInAt])
+}
+
+// ─────────────────────── Exercises & Workouts ───────────────────────
+
+model ExerciseCategory {
+  id        String     @id @default(cuid())
+  name      String     @unique
+  slug      String     @unique
+  exercises Exercise[]
+}
+
+model Exercise {
+  id               String           @id @default(cuid())
+  gymId            String?          // null = global platform library
+  gym              Gym?             @relation(fields: [gymId], references: [id])
+  categoryId       String
+  category         ExerciseCategory @relation(fields: [categoryId], references: [id])
+  createdById      String?
+  createdBy        User?            @relation(fields: [createdById], references: [id])
+  name             String
+  targetMuscle     String
+  secondaryMuscles String[]
+  equipment        String[]
+  difficulty       Difficulty       @default(BEGINNER)
+  instructions     String
+  videoUrl         String?
+  imageUrl         String?
+  commonMistakes   String?
+  safetyTips       String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  deletedAt        DateTime?
+
+  workoutItems WorkoutExercise[]
+
+  @@index([gymId])
+  @@index([targetMuscle])
+}
+
+model WorkoutPlan {
+  id            String          @id @default(cuid())
+  gymId         String
+  gym           Gym             @relation(fields: [gymId], references: [id])
+  trainerId     String
+  trainer       TrainerProfile  @relation(fields: [trainerId], references: [id])
+  title         String
+  category      String
+  level         Difficulty      @default(BEGINNER)
+  type          WorkoutPlanType @default(WEEKLY)
+  description   String?
+  durationWeeks Int             @default(1)
+  sessionMinutes Int            @default(60)
+  isTemplate    Boolean         @default(true)
+  isAiGenerated Boolean         @default(false)
+  aiApproved    Boolean         @default(true)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  deletedAt     DateTime?
+
+  exercises   WorkoutExercise[]
+  assignments MemberWorkout[]
+
+  @@index([gymId, trainerId])
+}
+
+model WorkoutExercise {
+  id         String      @id @default(cuid())
+  planId     String
+  plan       WorkoutPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  exerciseId String
+  exercise   Exercise    @relation(fields: [exerciseId], references: [id])
+  day        Int         @default(1) // day number within the plan (1..7 for weekly)
+  order      Int         @default(0)
+  sets       Int
+  reps       String      // "10" or "8-12" or "30s"
+  weightKg   Float?
+  restSec    Int         @default(60)
+  notes      String?
+
+  progress WorkoutProgress[]
+
+  @@index([planId, day])
+}
+
+model MemberWorkout {
+  id           String           @id @default(cuid())
+  planId       String
+  plan         WorkoutPlan      @relation(fields: [planId], references: [id], onDelete: Cascade)
+  memberId     String
+  member       MemberProfile    @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  assignedById String?
+  startDate    DateTime         @default(now())
+  endDate      DateTime?
+  status       AssignmentStatus @default(ACTIVE)
+  createdAt    DateTime         @default(now())
+
+  logs WorkoutProgress[]
+
+  @@index([memberId, status])
+}
+
+model WorkoutProgress {
+  id                String          @id @default(cuid())
+  memberWorkoutId   String
+  memberWorkout     MemberWorkout   @relation(fields: [memberWorkoutId], references: [id], onDelete: Cascade)
+  memberId          String
+  member            MemberProfile   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  workoutExerciseId String
+  workoutExercise   WorkoutExercise @relation(fields: [workoutExerciseId], references: [id], onDelete: Cascade)
+  date              DateTime        @db.Date
+  setsDone          Int             @default(0)
+  repsDone          Int?
+  weightKg          Float?
+  durationMin       Int?
+  completed         Boolean         @default(false)
+  notes             String?
+  createdAt         DateTime        @default(now())
+
+  @@unique([workoutExerciseId, memberId, date])
+  @@index([memberId, date])
+}
+
+// ─────────────────────────── Nutrition ───────────────────────────
+
+model NutritionPlan {
+  id            String         @id @default(cuid())
+  gymId         String
+  gym           Gym            @relation(fields: [gymId], references: [id])
+  trainerId     String
+  trainer       TrainerProfile @relation(fields: [trainerId], references: [id])
+  memberId      String?
+  member        MemberProfile? @relation(fields: [memberId], references: [id])
+  title         String
+  goal          String?
+  dailyCalories Int
+  proteinG      Int
+  carbsG        Int
+  fatsG         Int
+  waterLiters   Float          @default(3)
+  notes         String?
+  isAiGenerated Boolean        @default(false)
+  aiApproved    Boolean        @default(true)
+  isActive      Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  meals Meal[]
+
+  @@index([gymId, trainerId])
+  @@index([memberId])
+}
+
+model Meal {
+  id       String        @id @default(cuid())
+  planId   String
+  plan     NutritionPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  mealType MealType
+  time     String?       // "08:00"
+  foodName String
+  quantity String?
+  calories Int
+  protein  Float         @default(0)
+  carbs    Float         @default(0)
+  fats     Float         @default(0)
+  order    Int           @default(0)
+}
+
+model FoodLog {
+  id        String        @id @default(cuid())
+  memberId  String
+  member    MemberProfile @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  date      DateTime      @db.Date
+  mealType  MealType?
+  foodName  String?
+  calories  Int           @default(0)
+  protein   Float         @default(0)
+  carbs     Float         @default(0)
+  fats      Float         @default(0)
+  waterMl   Int           @default(0)
+  createdAt DateTime      @default(now())
+
+  @@index([memberId, date])
+}
+
+// ─────────────────────────── Progress ───────────────────────────
+
+model FitnessMeasurement {
+  id             String        @id @default(cuid())
+  memberId       String
+  member         MemberProfile @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  date           DateTime      @default(now())
+  weightKg       Float
+  heightCm       Float?
+  bmi            Float?
+  bodyFatPct     Float?
+  chestCm        Float?
+  waistCm        Float?
+  hipsCm         Float?
+  armsCm         Float?
+  thighsCm       Float?
+  targetWeightKg Float?
+  notes          String?
+
+  @@index([memberId, date])
+}
+
+model ProgressPhoto {
+  id       String        @id @default(cuid())
+  memberId String
+  member   MemberProfile @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  url      String
+  caption  String?
+  takenAt  DateTime      @default(now())
+
+  @@index([memberId])
+}
+
+// ───────────────────── Trainer scheduling & PT ─────────────────────
+
+model TrainerAvailability {
+  id        String         @id @default(cuid())
+  trainerId String
+  trainer   TrainerProfile @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+  dayOfWeek Int            // 0=Sun..6=Sat
+  startTime String         // "06:00"
+  endTime   String         // "12:00"
+
+  @@index([trainerId, dayOfWeek])
+}
+
+model TrainerLeave {
+  id        String         @id @default(cuid())
+  trainerId String
+  trainer   TrainerProfile @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+  startDate DateTime
+  endDate   DateTime
+  reason    String?
+  status    LeaveStatus    @default(PENDING)
+  createdAt DateTime       @default(now())
+
+  @@index([trainerId, startDate])
+}
+
+model PersonalTrainingSession {
+  id        String         @id @default(cuid())
+  gymId     String
+  gym       Gym            @relation(fields: [gymId], references: [id])
+  trainerId String
+  trainer   TrainerProfile @relation(fields: [trainerId], references: [id])
+  memberId  String
+  member    MemberProfile  @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  type      SessionType    @default(TRAINING)
+  status    SessionStatus  @default(REQUESTED)
+  startsAt  DateTime
+  endsAt    DateTime
+  fee       Int            @default(0)
+  isPaid    Boolean        @default(false)
+  notes     String?
+  trainerNotes String?
+  reminderSentAt DateTime?
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  payments Payment[]
+
+  @@index([trainerId, startsAt])
+  @@index([memberId, startsAt])
+  @@index([gymId, status])
+}
+
+model TrainerPayout {
+  id          String         @id @default(cuid())
+  gymId       String
+  gym         Gym            @relation(fields: [gymId], references: [id])
+  trainerId   String
+  trainer     TrainerProfile @relation(fields: [trainerId], references: [id])
+  period      String         // "2026-11"
+  salary      Int            @default(0)
+  commission  Int            @default(0)
+  sessions    Int            @default(0)
+  total       Int
+  status      PayoutStatus   @default(PENDING)
+  paidAt      DateTime?
+  createdAt   DateTime       @default(now())
+
+  @@unique([trainerId, period])
+  @@index([gymId, period])
+}
+
+// ─────────────────────────── Billing ───────────────────────────
+
+model Payment {
+  id                   String          @id @default(cuid())
+  kind                 PaymentKind
+  purpose              PaymentPurpose
+  gymId                String
+  gym                  Gym             @relation(fields: [gymId], references: [id])
+  userId               String          // payer
+  user                 User            @relation(fields: [userId], references: [id])
+  gymSubscriptionId    String?
+  gymSubscription      GymSubscription? @relation(fields: [gymSubscriptionId], references: [id])
+  memberSubscriptionId String?
+  memberSubscription   MemberSubscription? @relation(fields: [memberSubscriptionId], references: [id])
+  bookingId            String?
+  booking              ClassBooking?   @relation(fields: [bookingId], references: [id])
+  ptSessionId          String?
+  ptSession            PersonalTrainingSession? @relation(fields: [ptSessionId], references: [id])
+  amount               Int             // paise
+  currency             String          @default("INR")
+  status               PaymentStatus   @default(CREATED)
+  provider             PaymentProvider @default(RAZORPAY)
+  method               String?         // upi, card, netbanking, wallet, cash
+  razorpayOrderId      String?         @unique
+  razorpayPaymentId    String?         @unique
+  description          String?
+  failureReason        String?
+  meta                 Json?           // e.g. { planId, billingCycle } for SaaS checkout
+  isDemo               Boolean         @default(false)
+  paidAt               DateTime?
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+
+  invoice Invoice?
+  refunds Refund[]
+
+  @@index([kind, gymId, status])
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model Invoice {
+  id        String      @id @default(cuid())
+  number    String      @unique // FC-SAAS-000001 or <GYM>-000001
+  kind      PaymentKind
+  paymentId String      @unique
+  payment   Payment     @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  gymId     String
+  gym       Gym         @relation(fields: [gymId], references: [id])
+  billTo    Json
+  items     Json
+  subtotal  Int
+  tax       Int
+  total     Int
+  issuedAt  DateTime    @default(now())
+
+  @@index([gymId, kind])
+}
+
+model Refund {
+  id               String       @id @default(cuid())
+  paymentId        String
+  payment          Payment      @relation(fields: [paymentId], references: [id])
+  amount           Int
+  reason           String?
+  status           RefundStatus @default(PENDING)
+  razorpayRefundId String?      @unique
+  createdAt        DateTime     @default(now())
+  processedAt      DateTime?
+
+  @@index([paymentId])
+}
+
+model Expense {
+  id          String   @id @default(cuid())
+  gymId       String
+  gym         Gym      @relation(fields: [gymId], references: [id])
+  category    String   // Rent, Utilities, Salaries, Equipment, Marketing, Other
+  amount      Int
+  date        DateTime
+  description String?
+  createdAt   DateTime @default(now())
+
+  @@index([gymId, date])
+}
+
+// ─────────────────────── Communication ───────────────────────
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  gymId     String?
+  gym       Gym?      @relation(fields: [gymId], references: [id])
+  type      String    // CLASS_REMINDER, PAYMENT, MEMBERSHIP_EXPIRY, MESSAGE, ANNOUNCEMENT, ...
+  title     String
+  body      String
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt])
+}
+
+model NotificationTemplate {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  channel   Channel
+  subject   String?
+  body      String   // supports {{name}} placeholders
+  isActive  Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+}
+
+model Message {
+  id         String    @id @default(cuid())
+  gymId      String
+  gym        Gym       @relation(fields: [gymId], references: [id])
+  senderId   String
+  sender     User      @relation("SentMessages", fields: [senderId], references: [id])
+  receiverId String
+  receiver   User      @relation("ReceivedMessages", fields: [receiverId], references: [id])
+  body       String
+  readAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([senderId, receiverId, createdAt])
+  @@index([receiverId, readAt])
+}
+
+model Announcement {
+  id         String         @id @default(cuid())
+  gymId      String?        // null = platform-wide (super admin)
+  gym        Gym?           @relation(fields: [gymId], references: [id])
+  authorId   String
+  author     User           @relation(fields: [authorId], references: [id])
+  audience   String         // ALL, MEMBERS, TRAINERS, CLASS, GYM_ADMINS
+  scheduleId String?
+  schedule   ClassSchedule? @relation(fields: [scheduleId], references: [id])
+  title      String
+  body       String
+  createdAt  DateTime       @default(now())
+
+  @@index([gymId, createdAt])
+}
+
+model Review {
+  id        String          @id @default(cuid())
+  gymId     String
+  gym       Gym             @relation(fields: [gymId], references: [id])
+  authorId  String
+  author    User            @relation(fields: [authorId], references: [id])
+  trainerId String?
+  trainer   TrainerProfile? @relation(fields: [trainerId], references: [id])
+  classId   String?
+  class     Class?          @relation(fields: [classId], references: [id])
+  rating    Int
+  comment   String?
+  createdAt DateTime        @default(now())
+
+  @@index([trainerId])
+  @@index([classId])
+  @@index([gymId])
+}
+
+// ─────────────────────────── CRM ───────────────────────────
+
+model Lead {
+  id         String     @id @default(cuid())
+  gymId      String
+  gym        Gym        @relation(fields: [gymId], references: [id])
+  name       String
+  email      String?
+  phone      String?
+  source     String?    // Website, Walk-in, Instagram, Referral
+  interest   String?
+  status     LeadStatus @default(NEW)
+  trialDate  DateTime?
+  followUpAt DateTime?
+  notes      String?
+  convertedAt DateTime?
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  @@index([gymId, status])
+  @@index([followUpAt])
+}
+
+model Campaign {
+  id          String         @id @default(cuid())
+  gymId       String
+  gym         Gym            @relation(fields: [gymId], references: [id])
+  name        String
+  channel     Channel
+  audience    String         // ALL_MEMBERS, EXPIRING, INACTIVE, LEADS
+  subject     String?
+  message     String
+  status      CampaignStatus @default(DRAFT)
+  scheduledAt DateTime?
+  sentAt      DateTime?
+  sentCount   Int            @default(0)
+  createdAt   DateTime       @default(now())
+
+  @@index([gymId, status])
+}
+
+// ─────────────────────── Gamification ───────────────────────
+
+model Challenge {
+  id          String          @id @default(cuid())
+  gymId       String
+  gym         Gym             @relation(fields: [gymId], references: [id])
+  title       String
+  description String?
+  period      ChallengePeriod
+  metric      ChallengeMetric
+  target      Int
+  points      Int             @default(100)
+  startDate   DateTime
+  endDate     DateTime
+  createdAt   DateTime        @default(now())
+
+  participants ChallengeParticipant[]
+
+  @@index([gymId, endDate])
+}
+
+model ChallengeParticipant {
+  challengeId String
+  memberId    String
+  challenge   Challenge     @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  member      MemberProfile @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  progress    Int           @default(0)
+  completedAt DateTime?
+  joinedAt    DateTime      @default(now())
+
+  @@id([challengeId, memberId])
+}
+
+model Achievement {
+  id          String @id @default(cuid())
+  key         String @unique // FIRST_CHECKIN, STREAK_7, ...
+  name        String
+  description String
+  icon        String
+  points      Int    @default(50)
+
+  members MemberAchievement[]
+}
+
+model MemberAchievement {
+  memberId      String
+  achievementId String
+  member        MemberProfile @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  achievement   Achievement   @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+  earnedAt      DateTime      @default(now())
+
+  @@id([memberId, achievementId])
+}
+
+// ─────────────────────── Equipment ───────────────────────
+
+model Equipment {
+  id                String             @id @default(cuid())
+  gymId             String
+  gym               Gym                @relation(fields: [gymId], references: [id])
+  branchId          String?
+  branch            GymBranch?         @relation(fields: [branchId], references: [id])
+  name              String
+  category          String
+  brand             String?
+  quantity          Int                @default(1)
+  condition         EquipmentCondition @default(GOOD)
+  status            EquipmentStatus    @default(AVAILABLE)
+  purchaseDate      DateTime?
+  purchasePrice     Int?
+  nextMaintenanceAt DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  deletedAt         DateTime?
+
+  maintenance MaintenanceRecord[]
+
+  @@index([gymId])
+  @@index([nextMaintenanceAt])
+}
+
+model MaintenanceRecord {
+  id          String    @id @default(cuid())
+  equipmentId String
+  equipment   Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  date        DateTime  @default(now())
+  description String
+  cost        Int       @default(0)
+  performedBy String?
+  nextDueAt   DateTime?
+
+  @@index([equipmentId])
+}
+
+// ─────────────────────── Support ───────────────────────
+
+model SupportTicket {
+  id           String         @id @default(cuid())
+  gymId        String?
+  gym          Gym?           @relation(fields: [gymId], references: [id])
+  createdById  String
+  createdBy    User           @relation("TicketCreator", fields: [createdById], references: [id])
+  assignedToId String?
+  assignedTo   User?          @relation("TicketAssignee", fields: [assignedToId], references: [id])
+  // GYM = handled by the gym admin, PLATFORM = handled by FITCORE super admins
+  scope        String         @default("GYM")
+  subject      String
+  description  String
+  priority     TicketPriority @default(MEDIUM)
+  status       TicketStatus   @default(OPEN)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  replies TicketReply[]
+
+  @@index([gymId, status])
+  @@index([scope, status])
+}
+
+model TicketReply {
+  id        String        @id @default(cuid())
+  ticketId  String
+  ticket    SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User          @relation(fields: [authorId], references: [id])
+  body      String
+  createdAt DateTime      @default(now())
+}
+
+// ─────────────────────── Platform ───────────────────────
+
+model PlatformSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  actor     User?    @relation(fields: [actorId], references: [id])
+  gymId     String?
+  action    String   // e.g. "gym.approve", "member.create"
+  entity    String?
+  entityId  String?
+  meta      Json?
+  ip        String?
+  createdAt DateTime @default(now())
+
+  @@index([gymId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([action])
+}
+
+model NewsletterSubscriber {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  createdAt DateTime @default(now())
+}
+
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  subject   String?
+  message   String
+  handled   Boolean  @default(false)
+  createdAt DateTime @default(now())
+}

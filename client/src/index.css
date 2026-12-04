@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #101827;
+  --color-charcoal: #202938;
+  --color-lime: #c6ff4d;
+  --color-lime-600: #a8e026;
+  --color-soft: #f3f5f7;
+  --font-sans: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --shadow-card: 0 1px 2px rgb(16 24 39 / 0.04), 0 4px 16px -4px rgb(16 24 39 / 0.08);
+  --shadow-lift: 0 10px 40px -12px rgb(16 24 39 / 0.25);
+  --shadow-glow: 0 0 0 1px rgb(198 255 77 / 0.35), 0 10px 40px -10px rgb(198 255 77 / 0.45);
+}
+
+@layer base {
+  html { -webkit-font-smoothing: antialiased; scroll-behavior: smooth; }
+  body { @apply bg-soft text-ink font-sans; }
+  ::selection { background: var(--color-lime); color: var(--color-ink); }
+  :focus-visible { outline: 2px solid var(--color-lime-600); outline-offset: 2px; }
+  h1, h2, h3, h4 { @apply font-extrabold tracking-tight; }
+}
+
+@layer components {
+  .card { @apply rounded-2xl border border-slate-200/80 bg-white shadow-card; }
+  .glass { @apply border border-white/10 bg-white/5 backdrop-blur-xl; }
+  .glass-light { @apply border border-white/60 bg-white/70 backdrop-blur-xl; }
+  .input { @apply w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-ink placeholder:text-slate-400 outline-none transition focus:border-ink focus:ring-4 focus:ring-lime/40 disabled:bg-slate-50 disabled:text-slate-500; }
+  .input-dark { @apply w-full rounded-xl border border-white/10 bg-white/5 px-3.5 py-3 text-sm text-white placeholder:text-white/40 outline-none transition focus:border-lime focus:ring-4 focus:ring-lime/20; }
+  .label { @apply mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500; }
+  .chip { @apply inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold; }
+  .link { @apply font-semibold text-ink underline decoration-lime decoration-2 underline-offset-4 hover:decoration-ink; }
+  .text-gradient { @apply bg-gradient-to-r from-lime via-white to-lime bg-clip-text text-transparent; }
+  .grid-bg {
+    background-image: linear-gradient(rgb(255 255 255 / 0.04) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / 0.04) 1px, transparent 1px);
+    background-size: 48px 48px;
+  }
+  .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+  .scrollbar-thin::-webkit-scrollbar-thumb { background: rgb(148 163 184 / 0.5); border-radius: 999px; }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, #eef1f4 25%, #f8fafc 37%, #eef1f4 63%);
+  background-size: 400% 100%;
+  animation: shimmer 1.4s ease infinite;
+}
+@keyframes shimmer { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+
+.animated-gradient {
+  background: radial-gradient(60% 60% at 20% 20%, rgb(198 255 77 / 0.18), transparent 60%),
+              radial-gradient(50% 50% at 80% 30%, rgb(56 189 248 / 0.14), transparent 60%),
+              radial-gradient(60% 60% at 50% 100%, rgb(168 85 247 / 0.14), transparent 60%), #101827;
+  background-size: 200% 200%;
+  animation: drift 18s ease-in-out infinite alternate;
+}
+@keyframes drift { 0% { background-position: 0% 0%; } 100% { background-position: 100% 100%; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
+}
