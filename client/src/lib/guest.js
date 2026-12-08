@@ -88,7 +88,7 @@ class GuestError extends Error {
 }
 
 const READ_ONLY = STATIC_DEMO
-  ? 'This GitHub Pages demo has no backend, so changes aren’t saved. Run FITCORE with its API (see the README) to try it for real.'
+  ? 'This is a read-only demo – changes aren’t saved.'
   : 'Guest mode is read-only – changes aren’t saved. Sign in with a real account to make changes.';
 
 const FAQ = [

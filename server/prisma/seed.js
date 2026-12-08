@@ -167,7 +167,7 @@ async function main() {
       for (let i = 0; i < periods; i++) {
         const paidAt = addDays(start, i * 30);
         const amount = g.cycle === 'YEARLY' ? g.plan.yearlyPrice : g.plan.monthlyPrice;
-        const pay = await prisma.payment.create({ data: { kind: 'SAAS', purpose: 'SAAS_SUBSCRIPTION', gymId: created.id, userId: owner.id, gymSubscriptionId: sub.id, amount, status: 'PAID', provider: 'DEMO', isDemo: true, method: pick(['upi', 'card', 'netbanking']), razorpayOrderId: `demo_order_saas_${g.key}_${i}`, razorpayPaymentId: `demo_pay_saas_${g.key}_${i}`, description: `FITCORE ${g.plan.name} (${g.cycle.toLowerCase()}) – demo`, paidAt, createdAt: paidAt, meta: { planId: g.plan.id, billingCycle: g.cycle } } });
+        const pay = await prisma.payment.create({ data: { kind: 'SAAS', purpose: 'SAAS_SUBSCRIPTION', gymId: created.id, userId: owner.id, gymSubscriptionId: sub.id, amount, status: 'PAID', provider: 'DEMO', isDemo: true, method: pick(['upi', 'card', 'netbanking']), razorpayOrderId: `demo_order_saas_${g.key}_${i}`, razorpayPaymentId: `demo_pay_saas_${g.key}_${i}`, description: `FITCORE ${g.plan.name} (${g.cycle.toLowerCase()})`, paidAt, createdAt: paidAt, meta: { planId: g.plan.id, billingCycle: g.cycle } } });
         const sub0 = Math.round(amount / 1.18);
         await prisma.invoice.create({ data: { number: `FC-SAAS-${paidAt.toISOString().slice(0, 7).replace('-', '')}-${g.key.toUpperCase()}${i + 1}`, kind: 'SAAS', paymentId: pay.id, gymId: created.id, billTo: { name: g.name, email: owner.email, address: g.address }, items: [{ description: `FITCORE ${g.plan.name} plan`, amount }], subtotal: sub0, tax: amount - sub0, total: amount, issuedAt: paidAt } });
       }
@@ -272,7 +272,7 @@ async function main() {
         const last = i === segments.length - 1;
         const subStatus = !last ? 'EXPIRED' : status === 'expired' ? 'EXPIRED' : status === 'frozen' ? 'FROZEN' : 'ACTIVE';
         const sub = await prisma.memberSubscription.create({ data: { gymId: g.id, memberId: m.id, planId: s.plan.id, status: subStatus, startDate: s.start, endDate: s.end, amount: s.plan.price, frozenAt: subStatus === 'FROZEN' ? daysAgo(6) : null, createdAt: s.start, reminderSentAt: status === 'expiring' && last ? daysAgo(1) : null } });
-        const pay = await prisma.payment.create({ data: { kind: 'MEMBERSHIP', purpose: 'MEMBERSHIP', gymId: g.id, userId: u.id, memberSubscriptionId: sub.id, amount: s.plan.price, status: 'PAID', provider: 'DEMO', isDemo: true, method: pick(['upi', 'upi', 'card', 'netbanking', 'wallet']), razorpayOrderId: `demo_order_${sub.id}`, razorpayPaymentId: `demo_pay_${sub.id}`, description: `${s.plan.name} membership – demo`, paidAt: s.start, createdAt: s.start } });
+        const pay = await prisma.payment.create({ data: { kind: 'MEMBERSHIP', purpose: 'MEMBERSHIP', gymId: g.id, userId: u.id, memberSubscriptionId: sub.id, amount: s.plan.price, status: 'PAID', provider: 'DEMO', isDemo: true, method: pick(['upi', 'upi', 'card', 'netbanking', 'wallet']), razorpayOrderId: `demo_order_${sub.id}`, razorpayPaymentId: `demo_pay_${sub.id}`, description: `${s.plan.name} membership`, paidAt: s.start, createdAt: s.start } });
         invoiceSeq[gk]++;
         const sub0 = Math.round(s.plan.price / 1.18);
         await prisma.invoice.create({ data: { number: `${g.slug.replace(/-/g, '').slice(0, 6).toUpperCase()}-${s.start.toISOString().slice(0, 7).replace('-', '')}-${String(invoiceSeq[gk]).padStart(5, '0')}`, kind: 'MEMBERSHIP', paymentId: pay.id, gymId: g.id, billTo: { name, email, phone: u.phone }, items: [{ description: `${s.plan.name} membership (${s.plan.durationDays} days)`, amount: s.plan.price }], subtotal: sub0, tax: s.plan.price - sub0, total: s.plan.price, issuedAt: s.start } });
@@ -328,7 +328,7 @@ async function main() {
         const b = await prisma.classBooking.create({ data: { scheduleId: sch.id, memberId: m.id, gymId: c.gymId, status: st, createdAt: new Date(Math.min(Date.now() - 3600e3, addDays(startsAt, -int(1, 4)).getTime())) } });
         if (st === 'ATTENDED') await prisma.attendance.create({ data: { gymId: c.gymId, memberId: m.id, scheduleId: sch.id, checkInAt: new Date(startsAt.getTime() - int(2, 12) * 60000), method: 'QR' } });
         if (fee > 0) {
-          await prisma.payment.create({ data: { kind: 'MEMBERSHIP', purpose: 'CLASS_BOOKING', gymId: c.gymId, userId: m.userId, bookingId: b.id, amount: fee, status: 'PAID', provider: 'DEMO', isDemo: true, method: 'upi', razorpayOrderId: `demo_order_bk_${b.id}`, razorpayPaymentId: `demo_pay_bk_${b.id}`, description: `${name} class – demo`, paidAt: b.createdAt, createdAt: b.createdAt } });
+          await prisma.payment.create({ data: { kind: 'MEMBERSHIP', purpose: 'CLASS_BOOKING', gymId: c.gymId, userId: m.userId, bookingId: b.id, amount: fee, status: 'PAID', provider: 'DEMO', isDemo: true, method: 'upi', razorpayOrderId: `demo_order_bk_${b.id}`, razorpayPaymentId: `demo_pay_bk_${b.id}`, description: `${name} class`, paidAt: b.createdAt, createdAt: b.createdAt } });
         }
       }
     }
@@ -337,7 +337,7 @@ async function main() {
   // ── Gym-floor check-ins (last 60 days) ──
   for (const m of members.filter((x) => x.status !== 'none')) {
     const freq = m.status === 'expired' ? 0.12 : 0.5;
-    let lastActive = null; let streak = 0; let longest = 0; let run = 0;
+    let lastActive = null; let longest = 0; let run = 0; let runYesterday = 0; let activeToday = false;
     for (let d = Math.min(60, m.joinedDays); d >= 0; d--) {
       if (m.status === 'expired' && d < 20) continue;
       if (m.status === 'frozen' && d < 7) continue;
@@ -346,8 +346,11 @@ async function main() {
         await prisma.attendance.create({ data: { gymId: m.gymId, memberId: m.id, checkInAt: daysAgo(d, pick([6, 7, 7, 8, 17, 18, 18, 19, 20]), int(0, 59)), checkOutAt: daysAgo(d, 21), method: pick(['QR', 'QR', 'MANUAL']) } });
         run++; longest = Math.max(longest, run); lastActive = daysAgo(d, 19);
       } else run = 0;
+      if (d === 1) runYesterday = run;
+      if (d === 0) activeToday = active;
     }
-    streak = run;
+    // Same rule as recordActivity: a streak is still alive if the last check-in was yesterday.
+    const streak = activeToday ? run : runYesterday;
     const attCount = await prisma.attendance.count({ where: { memberId: m.id } });
     const points = attCount * 10 + int(50, 400);
     await prisma.memberProfile.update({ where: { id: m.id }, data: { lastActiveDate: lastActive, currentStreak: streak, longestStreak: Math.max(longest, streak), points } });
@@ -407,7 +410,7 @@ async function main() {
     const veg = rand() < 0.5;
     const tr = Object.values(trainerByKey).find((t) => t.id === m.trainerId);
     const kcal = m.targetW < m.startW ? 1800 : 2500;
-    await prisma.nutritionPlan.create({ data: { gymId: m.gymId, trainerId: tr.id, memberId: m.id, title: `${veg ? 'Vegetarian ' : ''}${m.targetW < m.startW ? 'fat-loss' : 'lean-gain'} plan`, goal: m.goal, dailyCalories: kcal, proteinG: Math.round(m.targetW * 1.8), carbsG: Math.round(kcal * 0.45 / 4), fatsG: Math.round(kcal * 0.25 / 9), waterLiters: 3, notes: 'Hit your protein target first. Swap meals freely within the same calories.', meals: { create: mealsFor(veg).map(([mealType, time, foodName, calories, protein, carbs, fats], order) => ({ mealType, time, foodName, calories, protein, carbs, fats, order })) } } });
+    await prisma.nutritionPlan.create({ data: { gymId: m.gymId, trainerId: tr.id, memberId: m.id, title: `${veg ? 'Vegetarian ' : ''}${m.targetW < m.startW ? 'fat-loss' : 'lean-gain'} plan`.replace(/^./, (c) => c.toUpperCase()), goal: m.goal, dailyCalories: kcal, proteinG: Math.round(m.targetW * 1.8), carbsG: Math.round(kcal * 0.45 / 4), fatsG: Math.round(kcal * 0.25 / 9), waterLiters: 3, notes: 'Hit your protein target first. Swap meals freely within the same calories.', meals: { create: mealsFor(veg).map(([mealType, time, foodName, calories, protein, carbs, fats], order) => ({ mealType, time, foodName, calories, protein, carbs, fats, order })) } } });
     for (let d = 6; d >= 0; d--) {
       for (const [mealType, , foodName, calories, protein, carbs, fats] of mealsFor(veg)) {
         if (d === 0 && mealType !== 'BREAKFAST') continue;
@@ -424,7 +427,7 @@ async function main() {
   const pt = (memberId, tr, startsAt, status, type = 'TRAINING', isPaid = true) => prisma.personalTrainingSession.create({ data: { gymId: tr.gymId, trainerId: tr.id, memberId, type, status, startsAt, endsAt: new Date(startsAt.getTime() + 3600e3), fee: type === 'CONSULTATION' ? 0 : tr.sessionFee, isPaid: type === 'CONSULTATION' ? false : isPaid, notes: 'Focus on squat depth and bracing.' } });
   for (let i = 1; i <= 8; i++) {
     const s = await pt(priya.id, arjun, daysAgo(i * 4, 10), 'COMPLETED');
-    await prisma.payment.create({ data: { kind: 'MEMBERSHIP', purpose: 'PERSONAL_TRAINING', gymId: arjun.gymId, userId: priya.userId, ptSessionId: s.id, amount: s.fee, status: 'PAID', provider: 'DEMO', isDemo: true, method: 'upi', razorpayOrderId: `demo_order_pt_${s.id}`, razorpayPaymentId: `demo_pay_pt_${s.id}`, description: 'Personal training session – demo', paidAt: s.startsAt, createdAt: s.startsAt } });
+    await prisma.payment.create({ data: { kind: 'MEMBERSHIP', purpose: 'PERSONAL_TRAINING', gymId: arjun.gymId, userId: priya.userId, ptSessionId: s.id, amount: s.fee, status: 'PAID', provider: 'DEMO', isDemo: true, method: 'upi', razorpayOrderId: `demo_order_pt_${s.id}`, razorpayPaymentId: `demo_pay_pt_${s.id}`, description: 'Personal training session', paidAt: s.startsAt, createdAt: s.startsAt } });
   }
   for (let i = 1; i <= 6; i++) await pt(memberOf('karthik.s@example.com').id, arjun, daysAgo(i * 5 + 1, 11), 'COMPLETED');
   for (let i = 1; i <= 4; i++) await pt(memberOf('vivek.r@example.com').id, trainerByKey.rohan, daysAgo(i * 6, 9), 'COMPLETED');

@@ -273,7 +273,7 @@ function MemberDrawer({ id, onClose, onChanged, trainers }) {
         <div className="space-y-5">
           <Card className="flex flex-wrap items-center gap-4 p-5">
             <Avatar name={m.user.name} src={m.user.avatarUrl} size="lg" />
-            <div className="flex-1"><p className="text-lg font-bold">{m.user.name}</p><p className="text-sm text-slate-500">{m.user.email}{m.user.phone && ` · ${m.user.phone}`}</p><p className="text-xs text-slate-400">Member since {fmtDate(m.joinedAt)} · {m.points} pts · 🔥 {m.currentStreak}-day streak</p></div>
+            <div className="flex-1"><p className="text-lg font-bold">{m.user.name}</p><p className="text-sm text-slate-500">{m.user.email}{m.user.phone && ` · ${m.user.phone}`}</p><p className="text-xs text-slate-400">Member since {fmtDate(m.joinedAt)} · {m.points} pts · {m.currentStreak > 0 ? `🔥 ${m.currentStreak}-day streak` : m.longestStreak > 0 ? `best streak ${m.longestStreak} days` : 'no streak yet'}</p></div>
             <StatusBadge status={m.user.status} />
           </Card>
           <div className="grid gap-4 md:grid-cols-2">
