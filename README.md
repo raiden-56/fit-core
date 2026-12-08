@@ -8,6 +8,22 @@ fitcore/
 └── client/   React 19 + Vite + Tailwind v4, Framer Motion, React Three Fiber, Recharts
 ```
 
+## Live demo (GitHub Pages)
+
+**https://raiden-56.github.io/fit-core/** – open it and choose **Try as guest**, or sign in with any demo account below.
+
+GitHub Pages only serves static files, so this copy has **no API or database**. It runs in **guest mode**: every screen is backed by snapshots of real API responses (`client/public/demo/*.json`), with dates rolled forward by whole weeks so the timetable always looks current. It is read-only – actions that would change data show a "not saved" notice, and sign-up, uploads, payments and file downloads need the real backend.
+
+Guest mode also exists in the full app: anyone can click **Try as guest** on the website or the login page to explore a role without an account.
+
+Rebuild and redeploy the demo:
+
+```bash
+cd server && npm run db:seed && npm start        # terminal 1: fresh demo data + API
+cd client && npm run capture-demo                # terminal 2: refresh public/demo/*.json
+npm run build:pages && npm run deploy:pages      # build for /fit-core/ and push to the gh-pages branch
+```
+
 ## Demo accounts
 
 After seeding, every account uses the password **`Demo@1234`** (the login page has one-click buttons):

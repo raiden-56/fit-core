@@ -11,6 +11,8 @@ import { api, errMsg } from '../../lib/api';
 import { useApi } from '../../hooks/useApi';
 import { ROLE_HOME } from '../../lib/format';
 import { Button, cn } from '../../components/ui';
+import { STATIC_DEMO } from '../../lib/guest';
+import { GuestPicker } from './Guest';
 import Logo from '../../components/layout/Logo';
 
 const password = z.string().min(8, 'At least 8 characters').regex(/[A-Za-z]/, 'Include a letter').regex(/\d/, 'Include a number');
@@ -73,6 +75,7 @@ export function Login() {
   const demo = (email) => { setValue('email', email); setValue('password', 'Demo@1234'); handleSubmit(onSubmit)(); };
   return (
     <Shell title="Welcome back" subtitle="Sign in to your FITCORE account.">
+      {STATIC_DEMO && <p className="mb-6 rounded-2xl border border-lime/30 bg-lime/10 p-3 text-sm text-white/80">This is a static demo hosted on GitHub Pages – there is no server. Use a demo account below or explore as a guest.</p>}
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
         <DarkField label="Email" error={errors.email?.message}><input {...register('email')} type="email" autoComplete="email" placeholder="you@example.com" className="input-dark" /></DarkField>
         <DarkField label="Password" error={errors.password?.message}><PasswordInput reg={register('password')} /></DarkField>
@@ -80,6 +83,7 @@ export function Login() {
         <Button variant="lime" size="lg" className="w-full" loading={isSubmitting}>Sign in</Button>
       </form>
       <p className="mt-6 text-center text-sm text-white/60">New here? <Link to="/register" className="font-semibold text-lime">Create an account</Link></p>
+      <div className="mt-10"><p className="mb-3 text-xs font-semibold uppercase tracking-wide text-white/50">Or explore as a guest – no account needed</p><GuestPicker compact /></div>
       <div className="mt-10 rounded-2xl border border-white/10 bg-white/5 p-4">
         <p className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-white/50"><KeyRound className="h-3.5 w-3.5" />Demo accounts · password Demo@1234</p>
         <div className="grid grid-cols-2 gap-2">{DEMOS.map(([label, email, Icon]) => <button key={email} type="button" onClick={() => demo(email)} className="flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2.5 text-left text-sm transition hover:border-lime hover:text-lime"><Icon className="h-4 w-4" /><span><span className="block font-semibold">{label}</span><span className="block truncate text-[10px] text-white/40">{email}</span></span></button>)}</div>
@@ -107,6 +111,7 @@ export function Register() {
   };
   return (
     <Shell title="Create your account" subtitle="Join as a member or list your gym on FITCORE.">
+      {STATIC_DEMO && <p className="mb-6 rounded-2xl border border-lime/30 bg-lime/10 p-3 text-sm text-white/80">Sign-up needs the FITCORE API, which this GitHub Pages demo doesn’t have. <Link to="/guest" className="font-semibold text-lime">Explore as a guest</Link> instead.</p>}
       <div className="mb-6 grid grid-cols-2 gap-2 rounded-2xl bg-white/5 p-1.5">
         {[['MEMBER', 'I want to train', User], ['GYM_OWNER', 'I own a gym', Building2]].map(([v, l, I]) => <button key={v} type="button" onClick={() => setType(v)} className={cn('flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold transition', type === v ? 'bg-lime text-ink' : 'text-white/60')}><I className="h-4 w-4" />{l}</button>)}
       </div>

@@ -11,11 +11,15 @@ import { PageSkeleton } from './components/ui';
 import { useApi } from './hooks/useApi';
 import Home from './pages/public/Home';
 
+// '/fit-core' on GitHub Pages, root everywhere else.
+const ROUTER_BASE = import.meta.env.BASE_URL === '/' ? undefined : import.meta.env.BASE_URL.slice(0, -1);
+
 // Code-split every area so visitors never download dashboards and vice versa.
 const lz = (loader, name) => lazy(() => loader().then((m) => ({ default: m[name] })));
 const pub = () => import('./pages/public/Explore');
 const info = () => import('./pages/public/Info');
 const auth = () => import('./pages/public/Auth');
+const guestPage = () => import('./pages/public/Guest');
 const sa = () => import('./pages/super/SuperPages');
 const ad = () => import('./pages/admin/AdminCore');
 const ao = () => import('./pages/admin/AdminOps');
@@ -28,7 +32,7 @@ const shared = () => import('./components/shared/Shared');
 const P = {
   Gyms: lz(pub, 'Gyms'), GymDetail: lz(pub, 'GymDetail'), Trainers: lz(pub, 'Trainers'), TrainerDetail: lz(pub, 'TrainerDetail'), Classes: lz(pub, 'Classes'),
   About: lz(info, 'About'), Pricing: lz(info, 'Pricing'), Contact: lz(info, 'Contact'), NotFound: lz(info, 'NotFound'),
-  Login: lz(auth, 'Login'), Register: lz(auth, 'Register'), ForgotPassword: lz(auth, 'ForgotPassword'), ResetPassword: lz(auth, 'ResetPassword'), AcceptInvite: lz(auth, 'AcceptInvite'),
+  Login: lz(auth, 'Login'), Register: lz(auth, 'Register'), ForgotPassword: lz(auth, 'ForgotPassword'), ResetPassword: lz(auth, 'ResetPassword'), AcceptInvite: lz(auth, 'AcceptInvite'), Guest: lz(guestPage, 'Guest'),
   Messages: lz(shared, 'MessagesPage'), Notifications: lz(shared, 'NotificationsPage'), Support: lz(shared, 'SupportPage'),
 };
 const SA = Object.fromEntries(['Dashboard', 'Gyms', 'Users', 'Trainers', 'Subscriptions', 'Payments', 'Analytics', 'Settings', 'AuditLogs'].map((n) => [n, lz(sa, n)]));
@@ -59,7 +63,7 @@ function TrainerBanner() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <BrowserRouter>
+      <BrowserRouter basename={ROUTER_BASE}>
         <ToastProvider>
           <AuthProvider>
             <PaymentProvider>
@@ -74,6 +78,7 @@ export default function App() {
                   <Route path="classes" element={<Lazy dark><P.Classes /></Lazy>} />
                   <Route path="pricing" element={<Lazy dark><P.Pricing /></Lazy>} />
                   <Route path="contact" element={<Lazy dark><P.Contact /></Lazy>} />
+                  <Route path="guest" element={<GuestOnly><Lazy dark><P.Guest /></Lazy></GuestOnly>} />
                   <Route path="*" element={<Lazy dark><P.NotFound /></Lazy>} />
                 </Route>
                 <Route path="login" element={<GuestOnly><Lazy dark><P.Login /></Lazy></GuestOnly>} />

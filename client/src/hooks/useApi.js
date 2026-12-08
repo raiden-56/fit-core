@@ -40,7 +40,8 @@ export function useAction() {
       if (success) toast.success(typeof success === 'function' ? success(r) : success);
       return r;
     } catch (e) {
-      toast.error(error || 'Action failed', errMsg(e));
+      if (errCode(e) === 'GUEST_READ_ONLY') toast.info('Demo mode – not saved', errMsg(e));
+      else toast.error(error || 'Action failed', errMsg(e));
       throw e;
     } finally { setBusy(false); }
   }, [toast]);

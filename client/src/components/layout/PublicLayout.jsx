@@ -31,7 +31,7 @@ export default function PublicLayout() {
             ))}
           </nav>
           <div className="ml-auto hidden items-center gap-2 lg:flex">
-            {user ? <Link to={ROLE_HOME[user.role]}><Button variant="lime">Open dashboard</Button></Link> : (<><Link to="/login"><Button variant="ghost" className="!text-white/80 hover:!bg-white/5 hover:!text-white">Log in</Button></Link><Link to="/register"><Button variant="lime">Get started</Button></Link></>)}
+            {user ? <Link to={ROLE_HOME[user.role]}><Button variant="lime">Open dashboard</Button></Link> : (<><Link to="/login"><Button variant="ghost" className="!text-white/80 hover:!bg-white/5 hover:!text-white">Log in</Button></Link><Link to="/guest"><Button variant="outline-dark">Try as guest</Button></Link><Link to="/register"><Button variant="lime">Get started</Button></Link></>)}
           </div>
           <button className="ml-auto rounded-xl p-2 text-white lg:hidden" onClick={() => setOpen((o) => !o)} aria-label="Menu">{open ? <X /> : <Menu />}</button>
         </div>
@@ -40,7 +40,7 @@ export default function PublicLayout() {
             <motion.nav initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-t border-white/5 bg-ink lg:hidden">
               <div className="space-y-1 px-4 py-4">
                 {LINKS.map(([to, l]) => <NavLink key={to} to={to} className="block rounded-xl px-3 py-2.5 text-white/80 hover:bg-white/5">{l}</NavLink>)}
-                <div className="flex gap-2 pt-3">{user ? <Link to={ROLE_HOME[user.role]} className="flex-1"><Button variant="lime" className="w-full">Dashboard</Button></Link> : <><Link to="/login" className="flex-1"><Button variant="outline-dark" className="w-full">Log in</Button></Link><Link to="/register" className="flex-1"><Button variant="lime" className="w-full">Get started</Button></Link></>}</div>
+                <div className="flex gap-2 pt-3">{user ? <Link to={ROLE_HOME[user.role]} className="flex-1"><Button variant="lime" className="w-full">Dashboard</Button></Link> : <><Link to="/login" className="flex-1"><Button variant="outline-dark" className="w-full">Log in</Button></Link><Link to="/guest" className="flex-1"><Button variant="lime" className="w-full">Try as guest</Button></Link></>}</div>
               </div>
             </motion.nav>
           )}

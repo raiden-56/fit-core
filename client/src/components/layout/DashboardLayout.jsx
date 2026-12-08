@@ -170,8 +170,19 @@ function Breadcrumbs({ items }) {
   );
 }
 
+function GuestBanner() {
+  const { logout } = useAuth();
+  const navigate = useNavigate();
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-lime px-4 py-2 text-center text-sm font-medium text-ink">
+      <span>👀 <b>Guest mode</b> – you're exploring demo data. Changes aren't saved.</span>
+      <button onClick={async () => { await logout(); navigate('/guest'); }} className="font-bold underline underline-offset-2">Switch role</button>
+    </div>
+  );
+}
+
 export default function DashboardLayout({ banner }) {
-  const { user } = useAuth();
+  const { user, isGuest } = useAuth();
   const items = NAV[user.role];
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('fc_sidebar') === '1');
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -207,6 +218,7 @@ export default function DashboardLayout({ banner }) {
             <ProfileMenu />
           </div>
         </header>
+        {isGuest && <GuestBanner />}
         {banner}
         <main className="mx-auto max-w-[1400px] px-4 pb-28 pt-5 md:px-6 lg:pb-10">
           <Breadcrumbs items={items} />

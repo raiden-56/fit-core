@@ -2,7 +2,9 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
-export default defineConfig({
+// `vite build --mode pages` produces the static GitHub Pages demo (served from /fit-core/).
+export default defineConfig(({ mode }) => ({
+  base: mode === 'pages' ? '/fit-core/' : '/',
   plugins: [react(), tailwindcss()],
   server: {
     port: 5173,
@@ -21,4 +23,4 @@ export default defineConfig({
     },
   },
   test: { environment: 'jsdom', setupFiles: './src/test/setup.js', globals: true, pool: 'threads' },
-});
+}));

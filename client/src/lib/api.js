@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { usesSnapshots, guestAdapter } from './guest';
 
 export const API_ORIGIN = import.meta.env.VITE_API_URL || '';
 export const api = axios.create({ baseURL: `${API_ORIGIN}/api`, withCredentials: true });
@@ -11,6 +12,8 @@ export const getAccessToken = () => accessToken;
 export const setOnAuthLost = (fn) => { onAuthLost = fn; };
 
 api.interceptors.request.use((config) => {
+  // Guest mode / static GitHub Pages build: answer from bundled demo snapshots.
+  if (usesSnapshots()) { config.adapter = guestAdapter; return config; }
   if (accessToken) config.headers.Authorization = `Bearer ${accessToken}`;
   return config;
 });
@@ -31,7 +34,7 @@ api.interceptors.response.use(
     const original = error.config;
     const status = error.response?.status;
     const isAuthCall = original?.url?.startsWith('/auth/');
-    if (status === 401 && !original._retry && !isAuthCall) {
+    if (status === 401 && !original._retry && !isAuthCall && !usesSnapshots()) {
       original._retry = true;
       try {
         await refreshSession();

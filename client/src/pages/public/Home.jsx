@@ -62,6 +62,7 @@ function Hero() {
             <Button variant="lime" type="submit">Search <ArrowRight className="h-4 w-4" /></Button>
           </form>
           <div className="mt-6 flex flex-wrap gap-3">
+            <Link to="/guest"><Button variant="lime" size="lg">Explore the live demo <ArrowRight className="h-4 w-4" /></Button></Link>
             <Link to="/register?type=owner"><Button variant="outline-dark" size="lg">List your gym – 14 days free</Button></Link>
           </div>
         </motion.div>
